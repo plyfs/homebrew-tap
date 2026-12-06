@@ -4,17 +4,14 @@
 class Plyfs < Formula
   desc "Cross-platform VFS mounter and CowGit CoW Git sandboxes"
   homepage "https://plyfs.github.io/"
+  url "https://github.com/plyfs/plyfs/releases/download/v0.3.1/plyfs-macos-mit-0.3.1-universal.tar.gz"
   version "0.3.1"
+  sha256 "91cd58708dc1c6c5606a5908b03693bc73a4383aa3fd3a41da9fa2a7e96f35ee"
   license "MIT"
 
   livecheck do
     url :stable
     strategy :github_latest
-  end
-
-  on_macos do
-    url "https://github.com/plyfs/plyfs/releases/download/v0.3.1/plyfs-macos-mit-0.3.1-universal.tar.gz"
-    sha256 "91cd58708dc1c6c5606a5908b03693bc73a4383aa3fd3a41da9fa2a7e96f35ee"
   end
 
   on_linux do

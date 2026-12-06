@@ -14,6 +14,7 @@ jobs:
         run: |
           ruby -c Formula/plyfs.rb
           brew tap plyfs/tap "$GITHUB_WORKSPACE"
+          brew trust plyfs/tap || true
           brew style plyfs/tap
       - name: Install and test plyfs formula
         run: |
@@ -44,6 +45,7 @@ jobs:
           if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
             eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
             brew tap plyfs/tap "$GITHUB_WORKSPACE"
+            brew trust plyfs/tap || true
             brew install --verbose plyfs/tap/plyfs
             brew test --verbose plyfs/tap/plyfs
             plyfs --version
