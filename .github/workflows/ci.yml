@@ -1,0 +1,54 @@
+name: tap-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Ruby syntax and Homebrew style
+        run: |
+          ruby -c Formula/plyfs.rb
+          brew tap plyfs/tap "$GITHUB_WORKSPACE"
+          brew style plyfs/tap
+      - name: Install and test plyfs formula
+        run: |
+          brew install --verbose plyfs/tap/plyfs
+          brew test --verbose plyfs/tap/plyfs
+          plyfs --version
+          cowgit --version
+          git-cow --version
+          git cow --version
+          plyfs doctor --json
+      - name: Verify cowgit alias install
+        run: |
+          brew uninstall plyfs
+          brew install --verbose plyfs/tap/cowgit
+          cowgit --version
+          git-cow --version
+          printf '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n' | cowgit mcp | grep -q 'worktree_remove'
+
+  verify-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Ruby syntax
+        run: |
+          ruby -c Formula/plyfs.rb
+      - name: Install and test via Linuxbrew if available
+        run: |
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+            brew tap plyfs/tap "$GITHUB_WORKSPACE"
+            brew install --verbose plyfs/tap/plyfs
+            brew test --verbose plyfs/tap/plyfs
+            plyfs --version
+            cowgit --version
+            git-cow --version
+          else
+            echo "Linuxbrew not preinstalled; skipping live brew test"
+          fi
