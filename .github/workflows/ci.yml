@@ -31,7 +31,8 @@ jobs:
           brew install --verbose plyfs/tap/cowgit
           cowgit --version
           git-cow --version
-          printf '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n' | cowgit mcp | grep -q 'worktree_remove'
+          mcp_out="$(printf '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n' | cowgit mcp)"
+          grep -q 'worktree_remove' <<< "$mcp_out"
 
   verify-linux:
     runs-on: ubuntu-latest
