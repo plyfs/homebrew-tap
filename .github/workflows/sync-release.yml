@@ -1,0 +1,99 @@
+name: Sync PlyFS Release Formula
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.5.7); leave empty for latest"
+        required: false
+        default: ""
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-plyfs-formula
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch latest PlyFS release and update Formula/plyfs.rb
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view -R plyfs/plyfs --json tagName --jq '.tagName // empty' 2>/dev/null || true)
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No release found; exiting cleanly."
+            exit 0
+          fi
+          VER="${TAG#v}"
+          echo "Syncing Homebrew formula to $TAG ($VER)"
+          TMP=$(mktemp -d)
+          gh release download "$TAG" -R plyfs/plyfs -D "$TMP" -p "SHA256SUMS.txt" || {
+            echo "SHA256SUMS.txt not yet published for $TAG; skipping."
+            exit 0
+          }
+          python3 - "$VER" "$TMP/SHA256SUMS.txt" << 'PYEOF'
+          import re, sys
+          from pathlib import Path
+
+          ver, sums_path = sys.argv[1], Path(sys.argv[2])
+          sums = {}
+          for line in sums_path.read_text(encoding="utf-8").splitlines():
+              parts = line.strip().split()
+              if len(parts) >= 2:
+                  sums[parts[1].lstrip("*")] = parts[0].lower()
+
+          mac_tar = f"plyfs-macos-mit-{ver}-universal.tar.gz"
+          x64_tar = f"plyfs-linux-mit-{ver}-x86_64-static.tar.gz"
+          arm_tar = f"plyfs-linux-mit-{ver}-aarch64-static.tar.gz"
+          for k in (mac_tar, x64_tar, arm_tar):
+              if k not in sums:
+                  print(f"Missing {k} in SHA256SUMS.txt; skipping update.")
+                  sys.exit(0)
+
+          p = Path("Formula/plyfs.rb")
+          text = p.read_text(encoding="utf-8")
+          text = re.sub(
+              r'(url "https://github\.com/plyfs/plyfs/releases/download/v)[^/]+(/plyfs-macos-mit-)[^-]+(-universal\.tar\.gz"\n\s+version ")[^"]+("\n\s+sha256 ")[0-9a-f]+(")',
+              rf'\g<1>{ver}\g<2>{ver}\g<3>{ver}\g<4>{sums[mac_tar]}\g<5>',
+              text,
+          )
+          text = re.sub(
+              r'(url "https://github\.com/plyfs/plyfs/releases/download/v)[^/]+(/plyfs-linux-mit-)[^-]+(-x86_64-static\.tar\.gz"\n\s+sha256 ")[0-9a-f]+(")',
+              rf'\g<1>{ver}\g<2>{ver}\g<3>{sums[x64_tar]}\g<4>',
+              text,
+          )
+          text = re.sub(
+              r'(url "https://github\.com/plyfs/plyfs/releases/download/v)[^/]+(/plyfs-linux-mit-)[^-]+(-aarch64-static\.tar\.gz"\n\s+sha256 ")[0-9a-f]+(")',
+              rf'\g<1>{ver}\g<2>{ver}\g<3>{sums[arm_tar]}\g<4>',
+              text,
+          )
+          text = re.sub(r'assert_match "plyfs [^"]+"', f'assert_match "plyfs {ver}"', text)
+          text = text.replace("19-tool MCP server", "21+ tool MCP server")
+          p.write_text(text, encoding="utf-8")
+          print(f"Updated Formula/plyfs.rb to {ver}")
+          PYEOF
+      - name: Commit and push if changed
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain Formula/plyfs.rb)" ]; then
+            echo "Formula/plyfs.rb already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          VER=$(grep -m1 'version "' Formula/plyfs.rb | sed -E 's/.*"([^"]+)".*/\1/')
+          git add Formula/plyfs.rb
+          git commit -m "chore(formula): auto-sync plyfs to v${VER}"
+          git push origin HEAD:main
